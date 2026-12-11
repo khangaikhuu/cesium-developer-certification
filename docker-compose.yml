@@ -17,6 +17,8 @@ services:
 
   web:
     build: ./backend
+    env_file:
+      - ./backend/.env
     command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
     environment:
       POSTGRES_DB: ubair

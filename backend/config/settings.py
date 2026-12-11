@@ -15,7 +15,9 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.gis",
     "core",
+    "airquality",
 ]
 
 MIDDLEWARE = [
@@ -50,7 +52,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.postgresql",
+        "ENGINE": "django.contrib.gis.db.backends.postgis",
         "NAME": os.environ.get("POSTGRES_DB", "ubair"),
         "USER": os.environ.get("POSTGRES_USER", "ubair"),
         "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "ubair"),
@@ -75,3 +77,5 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+OPENAQ_API_KEY = os.environ.get("OPENAQ_API_KEY", "")
