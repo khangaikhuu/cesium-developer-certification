@@ -15,7 +15,7 @@ const viewer = new Cesium.Viewer('cesiumContainer', {
 
 async function setupImagery() {
   try {
-    const imagery = await Cesium.ImageryProvider.fromWorldImagery();
+    const imagery = await Cesium.createWorldImageryAsync();
     viewer.imageryLayers.removeAll();
     viewer.imageryLayers.addImageryProvider(imagery);
   } catch (err) {
@@ -41,7 +41,7 @@ viewer.camera.setView({
 
 async function init3D() {
   // World Terrain (elevation) via Cesium ion, then clamp buildings to it.
-  viewer.scene.setTerrain(await Cesium.createWorldTerrainAsync());
+  viewer.scene.setTerrain(await Cesium.Terrain.fromWorldTerrain());
   await loadBuildings();
 }
 init3D().catch((err) => console.error('3D setup failed:', err));
