@@ -48,6 +48,26 @@ def stations(request):
     return JsonResponse({"stations": out})
 
 
+def timeseries(request):
+    stations = []
+    for station in Station.objects.all():
+        series = [
+            [int(m.datetime.timestamp() * 1000), m.value]
+            for m in station.measurements.order_by("datetime")
+        ]
+        if series:
+            stations.append(
+                {
+                    "id": station.openaq_id,
+                    "name": station.name,
+                    "lon": station.location.x,
+                    "lat": station.location.y,
+                    "series": series,
+                }
+            )
+    return JsonResponse({"stations": stations})
+
+
 def districts(request):
     features = []
     for district in District.objects.all():

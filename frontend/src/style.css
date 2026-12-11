@@ -25,3 +25,17 @@ body,
 #homeBtn:hover {
   background: #2a3d52;
 }
+
+#timeLabel {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  padding: 8px 14px;
+  font: 600 14px/1 sans-serif;
+  color: #fff;
+  background: rgba(17, 17, 17, 0.75);
+  border-radius: 6px;
+  pointer-events: none;
+}

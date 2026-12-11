@@ -46,13 +46,16 @@ async function init3D() {
 }
 init3D().catch((err) => console.error('3D setup failed:', err));
 
+const stationEntities = {};
+
 async function loadStations() {
   const res = await fetch('/api/stations/');
   if (!res.ok) throw new Error(`stations fetch failed: ${res.status}`);
   const data = await res.json();
   for (const s of data.stations) {
     const aqi = s.aqi;
-    viewer.entities.add({
+    const entity = viewer.entities.add({
+      id: `station-${s.id}`,
       position: Cesium.Cartesian3.fromDegrees(s.lon, s.lat),
       point: {
         pixelSize: 10,
@@ -75,10 +78,115 @@ async function loadStations() {
       },
       name: s.name,
     });
+    stationEntities[s.id] = entity;
   }
 }
 
-loadStations().catch((err) => console.error('Failed to load stations:', err));
+// EPA AQI for PM2.5 — mirrors backend airquality/aqi.py.
+function pm25ToAqi(value) {
+  const breakpoints = [
+    [0, 12, 0, 50, '#00e400'],
+    [12.1, 35.4, 51, 100, '#ffff00'],
+    [35.5, 55.4, 101, 150, '#ff7e00'],
+    [55.5, 150.4, 151, 200, '#ff0000'],
+    [150.5, 250.4, 201, 300, '#8f3f97'],
+    [250.5, 500.4, 301, 500, '#7e0023'],
+  ];
+  if (value == null) return null;
+  for (const [cLow, cHigh, iLow, iHigh, color] of breakpoints) {
+    if (value >= cLow && value <= cHigh) {
+      const aqi = Math.round(((iHigh - iLow) / (cHigh - cLow)) * (value - cLow) + iLow);
+      return { aqi, color };
+    }
+  }
+  return { aqi: 500, color: '#7e0023' };
+}
+
+// Nearest sample (by time) in a sorted [ms, value] series.
+function valueAt(series, timeMs) {
+  let lo = 0;
+  let hi = series.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (series[mid][0] < timeMs) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo > 0 && lo < series.length) {
+    const before = series[lo - 1];
+    const after = series[lo];
+    return timeMs - before[0] <= after[0] - timeMs ? before[1] : after[1];
+  }
+  return series[lo][1];
+}
+
+const stationSeries = [];
+let lastHourMs = null;
+const timeLabel = document.getElementById('timeLabel');
+
+function updateTime() {
+  const nowMs = Cesium.JulianDate.toDate(viewer.clock.currentTime).getTime();
+  const hourMs = Math.floor(nowMs / 3600000);
+  if (hourMs === lastHourMs) return;
+  lastHourMs = hourMs;
+
+  timeLabel.textContent = new Date(nowMs).toLocaleString('en-US', {
+    timeZone: 'Asia/Ulaanbaatar',
+    hour12: false,
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+  for (const s of stationSeries) {
+    const value = valueAt(s.series, nowMs);
+    if (value == null) {
+      s.entity.point.color = Cesium.Color.fromCssColorString('#888888');
+      s.entity.label.text = s.name;
+    } else {
+      const aqi = pm25ToAqi(value);
+      s.entity.point.color = Cesium.Color.fromCssColorString(aqi.color);
+      s.entity.label.text = `${aqi.aqi}\n${s.name}`;
+    }
+  }
+}
+
+async function loadTimeseries() {
+  const res = await fetch('/api/timeseries/');
+  if (!res.ok) throw new Error(`timeseries fetch failed: ${res.status}`);
+  const data = await res.json();
+
+  for (const s of data.stations) {
+    const entity = stationEntities[s.id];
+    if (entity) {
+      stationSeries.push({ entity, name: s.name, series: s.series });
+    }
+  }
+
+  const times = stationSeries.flatMap((s) => [
+    s.series[0][0],
+    s.series[s.series.length - 1][0],
+  ]);
+  const startMs = Math.min(...times);
+  const stopMs = Math.max(...times);
+
+  viewer.clock.startTime = Cesium.JulianDate.fromDate(new Date(startMs));
+  viewer.clock.stopTime = Cesium.JulianDate.fromDate(new Date(stopMs));
+  viewer.clock.currentTime = Cesium.JulianDate.fromDate(new Date(startMs));
+  viewer.clock.clockRange = Cesium.ClockRange.CLAMPED;
+  viewer.clock.multiplier = 3600; // 1 real second = 1 simulated hour
+  viewer.clock.shouldAnimate = true;
+
+  viewer.scene.postUpdate.addEventListener(updateTime);
+}
+
+async function initStations() {
+  await loadStations();
+  await loadTimeseries();
+}
+
+initStations().catch((err) => console.error('Stations setup failed:', err));
 
 function buildingHeight(props) {
   if (props.height) {
