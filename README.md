@@ -73,6 +73,10 @@ Imports UB's core duureg boundaries (from the same OSM extract) into PostGIS. `G
 - [Narrative](docs/NARRATIVE.md) — goal, steps, result, next steps
 - [Architecture](docs/ARCHITECTURE.md) — diagram + technical docs
 
+## Deployment
+
+See [docs/DEPLOY.md](docs/DEPLOY.md) — production runs on a VPS via Docker Compose (Caddy + gunicorn + PostGIS).
+
 ## Requirements
 
 Tracked as GitHub issues — see the epic (#1) and linked issues for the certification mapping.
