@@ -9,11 +9,20 @@ if (ionToken) {
 }
 
 const viewer = new Cesium.Viewer('cesiumContainer', {
-  // Default base layer = Cesium ion World Imagery (satellite). Requires the
-  // ion token above. OSM tiles were rate-limited/blocked -> black globe.
   baseLayerPicker: false,
   geocoder: false,
 });
+
+async function setupImagery() {
+  try {
+    const imagery = await Cesium.ImageryProvider.fromWorldImagery();
+    viewer.imageryLayers.removeAll();
+    viewer.imageryLayers.addImageryProvider(imagery);
+  } catch (err) {
+    console.error('World imagery failed:', err);
+  }
+}
+setupImagery();
 
 const HOME = { lon: 106.9176, lat: 47.9181, height: 25000 };
 
