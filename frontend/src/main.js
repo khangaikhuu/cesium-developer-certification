@@ -63,6 +63,7 @@ async function loadStations() {
         pixelOffset: new Cesium.Cartesian2(0, -22),
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
       },
       name: s.name,
     });
@@ -191,6 +192,7 @@ async function loadDistricts() {
         backgroundPadding: new Cesium.Cartesian2(6, 4),
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
       };
     }
   }
