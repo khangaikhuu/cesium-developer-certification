@@ -2,6 +2,7 @@ import json
 
 from django.contrib.gis.db.models.functions import Distance
 from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, render
 
 from .aqi import pm25_to_aqi
 from .models import District, Station
@@ -89,3 +90,39 @@ def districts(request):
             }
         )
     return JsonResponse({"type": "FeatureCollection", "features": features})
+
+
+def _sparkline(values, color):
+    if len(values) < 2:
+        return ""
+    width, height = 280, 70
+    low, high = min(values), max(values)
+    rng = (high - low) or 1.0
+    n = len(values)
+    pts = []
+    for i, v in enumerate(values):
+        x = i / (n - 1) * width
+        y = height - (v - low) / rng * (height - 6) - 3
+        pts.append(f"{x:.1f},{y:.1f}")
+    return (
+        f'<svg class="spark" viewBox="0 0 {width} {height}" '
+        f'preserveAspectRatio="none" width="100%" height="70">'
+        f'<polyline points="{" ".join(pts)}" fill="none" '
+        f'stroke="{color}" stroke-width="2"/></svg>'
+    )
+
+
+def station_panel(request, openaq_id):
+    station = get_object_or_404(Station, openaq_id=openaq_id)
+    latest = station.measurements.order_by("-datetime").first()
+    aqi = pm25_to_aqi(latest.value) if latest else None
+    recent = list(station.measurements.order_by("-datetime")[:48])
+    recent.reverse()
+    spark = _sparkline(
+        [m.value for m in recent], aqi["color"] if aqi else "#888888"
+    )
+    return render(
+        request,
+        "airquality/station_panel.html",
+        {"station": station, "latest": latest, "aqi": aqi, "spark": spark},
+    )

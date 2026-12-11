@@ -39,3 +39,46 @@ body,
   border-radius: 6px;
   pointer-events: none;
 }
+
+#stationPanel {
+  position: fixed;
+  top: 64px;
+  right: 12px;
+  z-index: 10;
+  width: 280px;
+  background: rgba(20, 26, 33, 0.9);
+  color: #eee;
+  border-radius: 8px;
+  padding: 14px 16px;
+  font: 14px sans-serif;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+#stationPanel h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+#stationPanel .hint {
+  margin: 0;
+  color: #9aa;
+}
+
+.aqi-big {
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.meta {
+  color: #cdd;
+  margin: 4px 0;
+}
+
+.meta.time {
+  color: #9aa;
+  font-size: 12px;
+}
+
+.spark {
+  margin-top: 8px;
+}

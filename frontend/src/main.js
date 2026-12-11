@@ -345,3 +345,37 @@ async function loadDistricts() {
 }
 
 loadDistricts().catch((err) => console.error('Failed to load districts:', err));
+
+function setupClickHandler() {
+  const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+  handler.setInputAction((movement) => {
+    const picked = viewer.scene.pick(movement.position);
+    if (!Cesium.defined(picked) || !picked.id) return;
+    const entity = picked.id;
+    const entityId = entity.id || '';
+    if (!entityId.startsWith('station-')) return;
+    const openaqId = entityId.slice('station-'.length);
+
+    // Fly to the clicked station.
+    const position = entity.position.getValue(viewer.clock.currentTime);
+    if (position) {
+      const carto = Cesium.Cartographic.fromCartesian(position);
+      viewer.camera.flyTo({
+        destination: Cesium.Cartesian3.fromDegrees(
+          Cesium.Math.toDegrees(carto.longitude),
+          Cesium.Math.toDegrees(carto.latitude),
+          1500
+        ),
+        duration: 1.0,
+      });
+    }
+
+    // Load the inspection panel (server-rendered HTML) via HTMX.
+    window.htmx.ajax('GET', `/api/stations/${openaqId}/panel/`, {
+      target: '#stationPanel',
+      swap: 'innerHTML',
+    });
+  }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+}
+
+setupClickHandler();
