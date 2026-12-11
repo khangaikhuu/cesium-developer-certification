@@ -9,9 +9,8 @@ if (ionToken) {
 }
 
 const viewer = new Cesium.Viewer('cesiumContainer', {
-  imageryProvider: new Cesium.OpenStreetMapImageryProvider({
-    url: 'https://tile.openstreetmap.org/',
-  }),
+  // Default base layer = Cesium ion World Imagery (satellite). Requires the
+  // ion token above. OSM tiles were rate-limited/blocked -> black globe.
   baseLayerPicker: false,
   geocoder: false,
 });
