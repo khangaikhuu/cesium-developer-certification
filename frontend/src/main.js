@@ -51,6 +51,7 @@ async function loadStations() {
         color: Cesium.Color.fromCssColorString(aqi ? aqi.color : '#888888'),
         outlineColor: Cesium.Color.WHITE,
         outlineWidth: 1,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
       },
       label: {
         text: aqi ? `${aqi.aqi}\n${s.name}` : s.name,
@@ -164,3 +165,36 @@ async function loadBuildings() {
     })
   );
 }
+
+async function loadDistricts() {
+  const dataSource = await Cesium.GeoJsonDataSource.load('/api/districts/', {
+    clampToGround: true,
+  });
+  for (const entity of dataSource.entities.values) {
+    const props = entity.properties;
+    const color = props.color ? props.color.getValue() : '#888888';
+    const name = props.name ? props.name.getValue() : '';
+    const aqi = props.aqi ? props.aqi.getValue() : null;
+    const centroid = props.centroid ? props.centroid.getValue() : null;
+
+    entity.polygon.material = Cesium.Color.fromCssColorString(color).withAlpha(0.35);
+    entity.polygon.outline = false;
+
+    if (centroid) {
+      entity.position = Cesium.Cartesian3.fromDegrees(centroid[0], centroid[1]);
+      entity.label = {
+        text: aqi != null ? `${name}  ${aqi}` : name,
+        font: '600 13px sans-serif',
+        fillColor: Cesium.Color.WHITE,
+        showBackground: true,
+        backgroundColor: Cesium.Color.fromCssColorString('#111111').withAlpha(0.75),
+        backgroundPadding: new Cesium.Cartesian2(6, 4),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+      };
+    }
+  }
+  viewer.dataSources.add(dataSource);
+}
+
+loadDistricts().catch((err) => console.error('Failed to load districts:', err));

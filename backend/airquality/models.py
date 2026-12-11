@@ -28,3 +28,11 @@ class Measurement(models.Model):
 
     def __str__(self):
         return f"{self.station.name} @ {self.datetime}: {self.value}"
+
+
+class District(models.Model):
+    name = models.CharField(max_length=255, unique=True)
+    boundary = models.MultiPolygonField(srid=4326)
+
+    def __str__(self):
+        return self.name
