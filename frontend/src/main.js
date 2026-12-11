@@ -168,23 +168,48 @@ async function loadBuildings() {
 }
 
 async function loadDistricts() {
-  const dataSource = await Cesium.GeoJsonDataSource.load('/api/districts/', {
-    clampToGround: true,
-  });
-  for (const entity of dataSource.entities.values) {
-    const props = entity.properties;
-    const color = props.color ? props.color.getValue() : '#888888';
-    const name = props.name ? props.name.getValue() : '';
-    const aqi = props.aqi ? props.aqi.getValue() : null;
-    const centroid = props.centroid ? props.centroid.getValue() : null;
+  const res = await fetch('/api/districts/');
+  if (!res.ok) throw new Error(`districts fetch failed: ${res.status}`);
+  const geojson = await res.json();
 
-    entity.polygon.material = Cesium.Color.fromCssColorString(color).withAlpha(0.35);
-    entity.polygon.outline = false;
+  const instances = [];
+  for (const feature of geojson.features) {
+    const props = feature.properties;
+    const color = Cesium.Color.fromCssColorString(props.color).withAlpha(0.55);
+    const geom = feature.geometry;
+    const polygons =
+      geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+    for (const polygon of polygons) {
+      const hierarchy = new Cesium.PolygonHierarchy(
+        polygon[0].map(([lon, lat]) => Cesium.Cartesian3.fromDegrees(lon, lat))
+      );
+      instances.push(
+        new Cesium.GeometryInstance({
+          geometry: new Cesium.PolygonGeometry({ polygonHierarchy: hierarchy }),
+          attributes: {
+            color: Cesium.ColorGeometryInstanceAttribute.fromColor(color),
+          },
+        })
+      );
+    }
+  }
 
-    if (centroid) {
-      entity.position = Cesium.Cartesian3.fromDegrees(centroid[0], centroid[1]);
-      entity.label = {
-        text: aqi != null ? `${name}  ${aqi}` : name,
+  viewer.scene.primitives.add(
+    new Cesium.GroundPrimitive({
+      geometryInstances: instances,
+      appearance: new Cesium.PerInstanceColorAppearance(),
+      classificationType: Cesium.ClassificationType.TERRAIN,
+    })
+  );
+
+  // District labels as separate entities, clamped to terrain.
+  for (const feature of geojson.features) {
+    const props = feature.properties;
+    const [lon, lat] = props.centroid;
+    viewer.entities.add({
+      position: Cesium.Cartesian3.fromDegrees(lon, lat),
+      label: {
+        text: props.aqi != null ? `${props.name}  ${props.aqi}` : props.name,
         font: '600 13px sans-serif',
         fillColor: Cesium.Color.WHITE,
         showBackground: true,
@@ -193,10 +218,9 @@ async function loadDistricts() {
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
         heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
-      };
-    }
+      },
+    });
   }
-  viewer.dataSources.add(dataSource);
 }
 
 loadDistricts().catch((err) => console.error('Failed to load districts:', err));
