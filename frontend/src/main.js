@@ -175,7 +175,12 @@ async function loadDistricts() {
   const instances = [];
   for (const feature of geojson.features) {
     const props = feature.properties;
-    const color = Cesium.Color.fromCssColorString(props.color).withAlpha(0.55);
+    const color = Cesium.Color.lerp(
+      Cesium.Color.fromCssColorString(props.color),
+      Cesium.Color.WHITE,
+      0.45,
+      new Cesium.Color()
+    );
     const geom = feature.geometry;
     const polygons =
       geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
