@@ -25,9 +25,9 @@ viewer.camera.setView({
 });
 
 async function init3D() {
-  // World Terrain = elevation; OSM Buildings = 3D buildings (both via Cesium ion).
+  // World Terrain = elevation (via Cesium ion). Cesium's OSM Buildings has no UB
+  // coverage, so we extrude OSM building footprints ourselves (loadBuildings).
   viewer.scene.setTerrain(await Cesium.createWorldTerrainAsync());
-  viewer.scene.primitives.add(await Cesium.createOsmBuildingsAsync());
 }
 init3D().catch((err) => console.error('3D setup failed:', err));
 
@@ -52,3 +52,70 @@ async function loadStations() {
 }
 
 loadStations().catch((err) => console.error('Failed to load stations:', err));
+
+// Height in meters from OSM tags, falling back to a per-type default.
+function buildingHeight(props) {
+  if (props.height) {
+    const h = parseFloat(props.height);
+    if (h > 0) return h;
+  }
+  if (props.building_levels) {
+    const levels = parseFloat(props.building_levels);
+    if (levels > 0) return levels * 3;
+  }
+  const defaults = {
+    apartments: 15,
+    commercial: 8,
+    office: 9,
+    retail: 6,
+    school: 8,
+    hospital: 10,
+    ger: 2.5,
+    house: 5,
+  };
+  return defaults[props.building] || 6;
+}
+
+async function loadBuildings() {
+  const res = await fetch('/buildings.geojson');
+  if (!res.ok) {
+    throw new Error(`buildings fetch failed: ${res.status}`);
+  }
+  const geojson = await res.json();
+
+  const color = Cesium.ColorGeometryInstanceAttribute.fromColor(
+    Cesium.Color.fromCssColorString('#b8c4cc').withAlpha(0.9)
+  );
+  const instances = [];
+  for (const feature of geojson.features) {
+    const props = feature.properties || {};
+    const heightM = buildingHeight(props);
+    const geom = feature.geometry;
+    const polygons =
+      geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+    for (const polygon of polygons) {
+      const positions = polygon[0].map(([lon, lat]) =>
+        Cesium.Cartesian3.fromDegrees(lon, lat)
+      );
+      instances.push(
+        new Cesium.GeometryInstance({
+          geometry: new Cesium.PolygonGeometry({
+            polygonHierarchy: new Cesium.PolygonHierarchy(positions),
+            height: 0,
+            extrudedHeight: heightM,
+          }),
+          attributes: { color },
+        })
+      );
+    }
+  }
+  viewer.scene.primitives.add(
+    new Cesium.Primitive({
+      geometryInstances: instances,
+      appearance: new Cesium.PerInstanceColorAppearance({ flat: true }),
+      asynchronous: true,
+    })
+  );
+}
+
+loadBuildings().catch((err) => console.error('Failed to load buildings:', err));

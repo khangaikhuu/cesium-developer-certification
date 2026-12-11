@@ -164,3 +164,8 @@ __pycache__/
 venv/
 *.sqlite3
 staticfiles/
+
+# OSM source data (large, generated)
+backend/data/*
+!backend/data/osmconf.ini
+frontend/public/buildings.geojson
