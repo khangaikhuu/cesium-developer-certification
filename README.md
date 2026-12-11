@@ -68,6 +68,11 @@ docker compose exec web python manage.py import_districts
 
 Imports UB's core duureg boundaries (from the same OSM extract) into PostGIS. `GET /api/districts/` colors each district by AQI (mean PM2.5 of stations inside, else nearest station).
 
+## Submission (Cesium Certified Developer)
+
+- [Narrative](docs/NARRATIVE.md) — goal, steps, result, next steps
+- [Architecture](docs/ARCHITECTURE.md) — diagram + technical docs
+
 ## Requirements
 
 Tracked as GitHub issues — see the epic (#1) and linked issues for the certification mapping.
