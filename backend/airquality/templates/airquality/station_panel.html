@@ -1,0 +1,12 @@
+<div class="station-panel">
+  <h2>{{ station.name }}</h2>
+  {% if latest %}
+    <div class="aqi-big" style="color: {{ aqi.color }}">{{ aqi.aqi }} AQI</div>
+    <div class="meta">{{ aqi.category }}</div>
+    <div class="meta">PM2.5: <strong>{{ latest.value|floatformat:1 }} µg/m³</strong></div>
+    <div class="meta time">@ {{ latest.datetime|date:"Y-m-d H:i" }} (UB time)</div>
+    {{ spark|safe }}
+  {% else %}
+    <p class="meta">No data for this station.</p>
+  {% endif %}
+</div>

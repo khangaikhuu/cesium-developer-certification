@@ -155,3 +155,17 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Python / Django
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.sqlite3
+staticfiles/
+
+# OSM source data (large, generated)
+backend/data/*
+!backend/data/osmconf.ini
+frontend/public/buildings.geojson

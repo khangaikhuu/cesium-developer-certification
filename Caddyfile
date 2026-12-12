@@ -1,0 +1,21 @@
+{$DOMAIN:localhost} {
+	encode gzip
+
+	# API + admin + Django static (WhiteNoise) go to Django/gunicorn.
+	handle /api/* {
+		reverse_proxy web:8000
+	}
+	handle /admin/* {
+		reverse_proxy web:8000
+	}
+	handle /static/* {
+		reverse_proxy web:8000
+	}
+
+	# Everything else = the Vite/Cesium build.
+	handle {
+		root * /srv/static
+		try_files {path} /index.html
+		file_server
+	}
+}
