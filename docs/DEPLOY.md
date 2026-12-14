@@ -41,6 +41,15 @@ cd frontend && npm install && npm run build && cd ..
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
+## Load the data (once)
+
+```bash
+docker compose -f docker-compose.prod.yml exec web python manage.py import_districts
+docker compose -f docker-compose.prod.yml exec web python manage.py fetch_openaq
+```
+
+The buildings are already committed (`frontend/public/buildings.geojson`), so no OSM download is needed on the server.
+
 ## Verify
 
 - https://yourdomain.com → the CesiumJS app
