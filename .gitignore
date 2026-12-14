@@ -168,4 +168,5 @@ staticfiles/
 # OSM source data (large, generated)
 backend/data/*
 !backend/data/osmconf.ini
+!backend/data/districts.geojson
 # frontend/public/buildings.geojson IS committed (1.6 MB) so a fresh clone renders 3D buildings.
