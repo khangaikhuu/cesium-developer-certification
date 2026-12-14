@@ -8,27 +8,27 @@ from .aqi import pm25_to_aqi
 from .models import District, Station
 
 
-def _district_pm25(district):
-    """Latest PM2.5 for a district: mean of stations inside, else nearest station."""
-    stations = Station.objects.filter(location__within=district.boundary)
-    values = []
-    for station in stations:
-        latest = station.measurements.order_by("-datetime").first()
-        if latest:
-            values.append(latest.value)
-    if values:
-        return sum(values) / len(values)
-
+def _district_stations(district):
+    """Stations representing a district: those inside, else the nearest one."""
+    inside = list(Station.objects.filter(location__within=district.boundary))
+    if inside:
+        return inside
     nearest = (
         Station.objects.annotate(dist=Distance("location", district.boundary.centroid))
         .order_by("dist")
         .first()
     )
-    if nearest:
-        latest = nearest.measurements.order_by("-datetime").first()
+    return [nearest] if nearest else []
+
+
+def _district_pm25(district):
+    """Latest PM2.5 for a district: mean of its stations."""
+    values = []
+    for station in _district_stations(district):
+        latest = station.measurements.order_by("-datetime").first()
         if latest:
-            return latest.value
-    return None
+            values.append(latest.value)
+    return sum(values) / len(values) if values else None
 
 
 def stations(request):
@@ -86,6 +86,7 @@ def districts(request):
                     "category": aqi["category"] if aqi else "No data",
                     "color": aqi["color"] if aqi else "#888888",
                     "centroid": [centroid.x, centroid.y],
+                    "station_ids": [s.openaq_id for s in _district_stations(district)],
                 },
             }
         )

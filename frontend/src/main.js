@@ -13,13 +13,21 @@ const viewer = new Cesium.Viewer('cesiumContainer', {
   geocoder: false,
 });
 
+const errorBanner = document.getElementById('errorBanner');
+
+function showError(message) {
+  errorBanner.textContent = message;
+  errorBanner.hidden = false;
+  console.error(message);
+}
+
 async function setupImagery() {
   try {
     const imagery = await Cesium.createWorldImageryAsync();
     viewer.imageryLayers.removeAll();
     viewer.imageryLayers.addImageryProvider(imagery);
   } catch (err) {
-    console.error('World imagery failed:', err);
+    showError('Could not load satellite imagery. Check your Cesium ion token.');
   }
 }
 setupImagery();
@@ -44,9 +52,22 @@ async function init3D() {
   viewer.scene.setTerrain(await Cesium.Terrain.fromWorldTerrain());
   await loadBuildings();
 }
-init3D().catch((err) => console.error('3D setup failed:', err));
+init3D().catch((err) =>
+  showError('Could not load 3D terrain or building data.')
+);
 
 const stationEntities = {};
+const seriesByStationId = new Map();
+const districtInfo = [];
+// Opaque pastel: classification polygons don't render reliably with alpha.
+function pastel(cssColor) {
+  return Cesium.Color.lerp(
+    Cesium.Color.fromCssColorString(cssColor),
+    Cesium.Color.WHITE,
+    0.45,
+    new Cesium.Color()
+  );
+}
 
 async function loadStations() {
   const res = await fetch('/api/stations/');
@@ -121,6 +142,7 @@ function valueAt(series, timeMs) {
 
 const stationSeries = [];
 let lastHourMs = null;
+let districtPrimitive = null;
 const timeLabel = document.getElementById('timeLabel');
 
 function updateTime() {
@@ -150,6 +172,56 @@ function updateTime() {
       s.entity.label.text = `${aqi.aqi}\n${s.name}`;
     }
   }
+
+  updateDistricts(nowMs);
+}
+
+// District colors follow the same clock, averaged over their stations.
+function nearestWithSeries([lon, lat]) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const s of seriesByStationId.values()) {
+    const dx = s.lon - lon;
+    const dy = s.lat - lat;
+    const dist = dx * dx + dy * dy;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = s;
+    }
+  }
+  return best;
+}
+function updateDistricts(nowMs) {
+  if (!districtPrimitive) return;
+  for (const district of districtInfo) {
+    const values = [];
+    for (const id of district.stationIds) {
+      const s = seriesByStationId.get(id);
+      if (!s) continue;
+      const value = valueAt(s.series, nowMs);
+      if (value != null) values.push(value);
+    }
+    if (!values.length) {
+      // Fallback: nearest station that actually has a series in this window.
+      const nearest = nearestWithSeries(district.centroid);
+      if (nearest) {
+        const value = valueAt(nearest.series, nowMs);
+        if (value != null) values.push(value);
+      }
+    }
+    if (!values.length) continue;
+
+    const pm25 = values.reduce((a, b) => a + b, 0) / values.length;
+    const aqi = pm25ToAqi(pm25);
+    const color = pastel(aqi.color);
+    for (const instanceId of district.instanceIds) {
+      const attributes = districtPrimitive.getGeometryInstanceAttributes(instanceId);
+      if (attributes) {
+        attributes.color = Cesium.ColorGeometryInstanceAttribute.toValue(color);
+      }
+    }
+    district.label.label.text = `${district.name}  ${aqi.aqi}`;
+  }
 }
 
 async function loadTimeseries() {
@@ -158,6 +230,7 @@ async function loadTimeseries() {
   const data = await res.json();
 
   for (const s of data.stations) {
+    seriesByStationId.set(s.id, s);
     const entity = stationEntities[s.id];
     if (entity) {
       stationSeries.push({ entity, name: s.name, series: s.series });
@@ -186,7 +259,9 @@ async function initStations() {
   await loadTimeseries();
 }
 
-initStations().catch((err) => console.error('Stations setup failed:', err));
+initStations().catch((err) =>
+  showError('Could not load station data. Is the backend running?')
+);
 
 function buildingHeight(props) {
   if (props.height) {
@@ -289,45 +364,33 @@ async function loadDistricts() {
   const geojson = await res.json();
 
   const instances = [];
-  for (const feature of geojson.features) {
+  geojson.features.forEach((feature, fi) => {
     const props = feature.properties;
-    const color = Cesium.Color.lerp(
-      Cesium.Color.fromCssColorString(props.color),
-      Cesium.Color.WHITE,
-      0.45,
-      new Cesium.Color()
-    );
+    const color = pastel(props.color);
     const geom = feature.geometry;
     const polygons =
       geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
-    for (const polygon of polygons) {
-      const hierarchy = new Cesium.PolygonHierarchy(
-        polygon[0].map(([lon, lat]) => Cesium.Cartesian3.fromDegrees(lon, lat))
-      );
+    const instanceIds = [];
+    polygons.forEach((polygon, pi) => {
+      const instanceId = `district-${fi}-${pi}`;
+      instanceIds.push(instanceId);
       instances.push(
         new Cesium.GeometryInstance({
-          geometry: new Cesium.PolygonGeometry({ polygonHierarchy: hierarchy }),
+          id: instanceId,
+          geometry: new Cesium.PolygonGeometry({
+            polygonHierarchy: new Cesium.PolygonHierarchy(
+              polygon[0].map(([lon, lat]) => Cesium.Cartesian3.fromDegrees(lon, lat))
+            ),
+          }),
           attributes: {
             color: Cesium.ColorGeometryInstanceAttribute.fromColor(color),
           },
         })
       );
-    }
-  }
+    });
 
-  viewer.scene.primitives.add(
-    new Cesium.GroundPrimitive({
-      geometryInstances: instances,
-      appearance: new Cesium.PerInstanceColorAppearance(),
-      classificationType: Cesium.ClassificationType.TERRAIN,
-    })
-  );
-
-  // District labels as separate entities, clamped to terrain.
-  for (const feature of geojson.features) {
-    const props = feature.properties;
     const [lon, lat] = props.centroid;
-    viewer.entities.add({
+    const label = viewer.entities.add({
       position: Cesium.Cartesian3.fromDegrees(lon, lat),
       label: {
         text: props.aqi != null ? `${props.name}  ${props.aqi}` : props.name,
@@ -341,10 +404,26 @@ async function loadDistricts() {
         heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
       },
     });
-  }
+
+    districtInfo.push({
+      name: props.name,
+      instanceIds,
+      label,
+      stationIds: props.station_ids || [],
+    });
+  });
+
+  districtPrimitive = new Cesium.GroundPrimitive({
+    geometryInstances: instances,
+    appearance: new Cesium.PerInstanceColorAppearance(),
+    classificationType: Cesium.ClassificationType.TERRAIN,
+  });
+  viewer.scene.primitives.add(districtPrimitive);
 }
 
-loadDistricts().catch((err) => console.error('Failed to load districts:', err));
+loadDistricts().catch((err) =>
+  showError('Could not load district data. Is the backend running?')
+);
 
 function setupClickHandler() {
   const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
