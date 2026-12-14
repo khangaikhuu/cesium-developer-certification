@@ -48,25 +48,33 @@ viewer.camera.setView({
 });
 
 async function init3D() {
-  // World Terrain (elevation) via Cesium ion, then clamp buildings to it.
-  viewer.scene.setTerrain(await Cesium.Terrain.fromWorldTerrain());
-  await loadBuildings();
+  // setTerrain() is async internally: the provider isn't usable until ready.
+  const terrain = Cesium.Terrain.fromWorldTerrain();
+  viewer.scene.setTerrain(terrain);
+  if (!terrain.ready) {
+    await new Promise((resolve, reject) => {
+      terrain.readyEvent.addEventListener(() => resolve());
+      terrain.errorEvent.addEventListener((err) => reject(err));
+    });
+  }
+  await loadBuildings(terrain.provider);
 }
-init3D().catch((err) =>
-  showError('Could not load 3D terrain or building data.')
-);
+init3D().catch((err) => {
+  console.error('3D setup failed:', err);
+  showError('Could not load 3D terrain or building data.');
+});
 
 const stationEntities = {};
 const seriesByStationId = new Map();
 const districtInfo = [];
-// Opaque pastel: classification polygons don't render reliably with alpha.
+// Semi-transparent pastel so imagery and buildings stay visible underneath.
 function pastel(cssColor) {
   return Cesium.Color.lerp(
     Cesium.Color.fromCssColorString(cssColor),
     Cesium.Color.WHITE,
     0.45,
     new Cesium.Color()
-  );
+  ).withAlpha(0.45);
 }
 
 async function loadStations() {
@@ -215,7 +223,13 @@ function updateDistricts(nowMs) {
     const aqi = pm25ToAqi(pm25);
     const color = pastel(aqi.color);
     for (const instanceId of district.instanceIds) {
-      const attributes = districtPrimitive.getGeometryInstanceAttributes(instanceId);
+      let attributes;
+      try {
+        // Throws until the primitive has been updated at least once.
+        attributes = districtPrimitive.getGeometryInstanceAttributes(instanceId);
+      } catch (err) {
+        return;
+      }
       if (attributes) {
         attributes.color = Cesium.ColorGeometryInstanceAttribute.toValue(color);
       }
@@ -292,7 +306,7 @@ function buildingColor(h) {
   return Cesium.Color.lerp(low, high, t, new Cesium.Color()).withAlpha(0.95);
 }
 
-async function loadBuildings() {
+async function loadBuildings(terrainProvider) {
   const res = await fetch('/buildings.geojson');
   if (!res.ok) throw new Error(`buildings fetch failed: ${res.status}`);
   const geojson = await res.json();
@@ -324,15 +338,20 @@ async function loadBuildings() {
   }
 
   // Clamp each building's base to the actual terrain surface.
+  // sampleTerrainMostDetailed takes Cartographic[], NOT Cartesian3[].
+  const cartographics = centroids.map((c) =>
+    Cesium.Cartographic.fromCartesian(c)
+  );
   const sampled = await Cesium.sampleTerrainMostDetailed(
-    viewer.terrainProvider,
-    centroids
+    terrainProvider,
+    cartographics
   );
 
   const instances = [];
   for (let i = 0; i < buildings.length; i++) {
     const { positions, heightM } = buildings[i];
-    const base = sampled[i].height;
+    const sampledHeight = sampled[i] ? sampled[i].height : undefined;
+    const base = Number.isFinite(sampledHeight) ? sampledHeight : 0;
     instances.push(
       new Cesium.GeometryInstance({
         geometry: new Cesium.PolygonGeometry({
@@ -409,6 +428,7 @@ async function loadDistricts() {
       name: props.name,
       instanceIds,
       label,
+      centroid: props.centroid,
       stationIds: props.station_ids || [],
     });
   });
